@@ -132,6 +132,24 @@ variable "requires_compatibilities" {
   default = ["FARGATE"]
 }
 
+variable "s3_bucket" {
+  default     = null
+  description = "Storage bucket name, required when s3_bucket_managed is true."
+  type        = string
+}
+
+variable "s3_bucket_managed" {
+  default     = false
+  description = "Whether terraform-aws-cspace manages the storage bucket. Leave false until the existing bucket has been imported."
+  type        = bool
+}
+
+variable "s3_expiration_days" {
+  default     = 0
+  description = "Number of days to wait before expiring object in S3. Use `0` for no expiration."
+  type        = number
+}
+
 variable "security_group_id" {
   description = "Security group id"
 }

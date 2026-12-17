@@ -1,0 +1,116 @@
+resource "aws_s3_bucket" "storage" {
+  count = local.s3_count
+
+  bucket        = local.s3_bucket
+  force_destroy = true
+  tags          = local.tags
+
+  lifecycle {
+    precondition {
+      condition     = local.s3_bucket != null
+      error_message = "s3_bucket is required when s3_bucket_managed is true."
+    }
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "storage" {
+  count = local.s3_count
+
+  bucket                  = aws_s3_bucket.storage[0].id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_versioning" "storage" {
+  count = local.s3_count
+
+  bucket = aws_s3_bucket.storage[0].id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "storage" {
+  count = local.s3_count
+
+  bucket = aws_s3_bucket.storage[0].id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+resource "aws_s3_bucket_ownership_controls" "storage" {
+  count = local.s3_count
+
+  bucket = aws_s3_bucket.storage[0].id
+
+  rule {
+    object_ownership = "BucketOwnerPreferred"
+  }
+}
+
+resource "aws_s3_bucket_acl" "storage" {
+  count = local.s3_count
+
+  bucket = aws_s3_bucket.storage[0].id
+  acl    = "private"
+
+  depends_on = [aws_s3_bucket_ownership_controls.storage]
+}
+
+# https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-expire-general-considerations.html
+resource "aws_s3_bucket_lifecycle_configuration" "storage" {
+  count = local.s3_count
+
+  bucket = aws_s3_bucket.storage[0].id
+
+  rule {
+    id     = "${local.s3_rule_prefix}-versioning-${local.s3_rule_suffix}"
+    status = "Enabled"
+
+    filter {
+      prefix = ""
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 14
+    }
+  }
+
+  rule {
+    id     = "${local.s3_rule_prefix}-transition-${local.s3_rule_suffix}"
+    status = "Enabled"
+
+    filter {
+      prefix = ""
+    }
+
+    transition {
+      days          = 0
+      storage_class = "INTELLIGENT_TIERING"
+    }
+  }
+
+  dynamic "rule" {
+    for_each = local.s3_expiration_days > 0 ? [local.s3_expiration_days] : []
+
+    content {
+      id     = "${local.s3_rule_prefix}-expiration-${local.s3_rule_suffix}"
+      status = "Enabled"
+
+      filter {
+        prefix = ""
+      }
+
+      expiration {
+        days = rule.value
+      }
+    }
+  }
+}
