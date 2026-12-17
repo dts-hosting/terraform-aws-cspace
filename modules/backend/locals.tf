@@ -41,6 +41,9 @@ locals {
   s3_count                  = var.s3_bucket_managed ? 1 : 0
   s3_expiration_days        = var.s3_expiration_days
   s3_parts                  = var.s3_bucket == null ? ["", ""] : regex("^(?:temp-)?(.*)-storage-(.*)$", var.s3_bucket)
+  s3_backup_bucket          = "${local.s3_parts[0]}-backup-${local.s3_parts[1]}"
+  s3_replication_count      = var.s3_bucket_managed && var.s3_replication_enabled ? 1 : 0
+  s3_replication_name       = "${local.s3_parts[0]}-replication-${local.s3_parts[1]}"
   s3_rule_prefix            = "${local.s3_parts[0]}-storage"
   s3_rule_suffix            = local.s3_parts[1]
   security_group_id         = var.security_group_id

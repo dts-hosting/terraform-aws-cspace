@@ -114,3 +114,141 @@ resource "aws_s3_bucket_lifecycle_configuration" "storage" {
     }
   }
 }
+
+resource "aws_s3_bucket" "backup" {
+  count = local.s3_replication_count
+
+  bucket        = local.s3_backup_bucket
+  force_destroy = true
+  tags          = local.tags
+}
+
+resource "aws_s3_bucket_public_access_block" "backup" {
+  count = local.s3_replication_count
+
+  bucket                  = aws_s3_bucket.backup[0].id
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_versioning" "backup" {
+  count = local.s3_replication_count
+
+  bucket = aws_s3_bucket.backup[0].id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
+resource "aws_s3_bucket_lifecycle_configuration" "backup" {
+  count = local.s3_replication_count
+
+  bucket = aws_s3_bucket.backup[0].id
+
+  rule {
+    id     = "${local.s3_parts[0]}-backup-versioning-${local.s3_parts[1]}"
+    status = "Enabled"
+
+    filter {
+      prefix = ""
+    }
+
+    noncurrent_version_expiration {
+      noncurrent_days = 90 # minimum for GLACIER
+    }
+  }
+}
+
+resource "aws_iam_role" "replication" {
+  count = local.s3_replication_count
+
+  name = "${local.s3_replication_name}-role"
+  path = "/"
+  tags = local.tags
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Principal = {
+          Service = [
+            "batchoperations.s3.amazonaws.com",
+            "s3.amazonaws.com",
+          ]
+        }
+        Action = "sts:AssumeRole"
+        Sid    = ""
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy" "replication" {
+  count = local.s3_replication_count
+
+  name = "${local.s3_replication_name}-policy"
+  role = aws_iam_role.replication[0].id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action = [
+          "s3:Get*",
+          "s3:InitiateReplication",
+          "s3:ListBucket",
+          "s3:PutInventoryConfiguration",
+        ]
+        Effect = "Allow"
+        Resource = [
+          aws_s3_bucket.storage[0].arn,
+          "${aws_s3_bucket.storage[0].arn}/*",
+          aws_s3_bucket.backup[0].arn,
+          "${aws_s3_bucket.backup[0].arn}/*",
+          "arn:aws:s3:::cspace-service",
+          "arn:aws:s3:::cspace-service/*",
+        ]
+      },
+      {
+        Action = [
+          "s3:GetObjectVersionTagging",
+          "s3:Put*",
+          "s3:Replicate*",
+        ]
+        Effect   = "Allow"
+        Resource = "${aws_s3_bucket.backup[0].arn}/*"
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["s3:Put*"]
+        Resource = ["arn:aws:s3:::cspace-service/*"]
+      },
+    ]
+  })
+}
+
+resource "aws_s3_bucket_replication_configuration" "replication" {
+  count = local.s3_replication_count
+
+  bucket = aws_s3_bucket.storage[0].id
+  role   = aws_iam_role.replication[0].arn
+
+  rule {
+    id     = local.s3_replication_name
+    status = "Enabled"
+
+    destination {
+      bucket        = aws_s3_bucket.backup[0].arn
+      storage_class = "GLACIER"
+    }
+  }
+
+  depends_on = [
+    aws_s3_bucket_versioning.storage,
+    aws_s3_bucket_versioning.backup,
+  ]
+}
