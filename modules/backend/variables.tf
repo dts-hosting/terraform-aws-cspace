@@ -150,6 +150,12 @@ variable "s3_expiration_days" {
   type        = number
 }
 
+variable "s3_replication_enabled" {
+  default     = false
+  description = "Whether to replicate the storage bucket to a backup bucket. Only applies when s3_bucket_managed is true."
+  type        = bool
+}
+
 variable "security_group_id" {
   description = "Security group id"
 }
