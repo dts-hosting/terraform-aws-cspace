@@ -36,6 +36,13 @@ locals {
   requires_compatibilities  = var.requires_compatibilities
   resource_prefix           = (length(local.zone_alias) == 0 || local.name == local.zone_alias) ? local.name : "${local.name}${local.zone_alias}"
   route_prefix              = (length(local.zone_alias) == 0 || local.name == local.zone_alias) ? coalesce(local.subdomain_override, local.name) : "${coalesce(local.subdomain_override, local.name)}.${local.zone_alias}"
+  s3_bucket                 = var.s3_bucket
+  s3_bucket_managed         = var.s3_bucket_managed
+  s3_count                  = var.s3_bucket_managed ? 1 : 0
+  s3_expiration_days        = var.s3_expiration_days
+  s3_parts                  = var.s3_bucket == null ? ["", ""] : regex("^(?:temp-)?(.*)-storage-(.*)$", var.s3_bucket)
+  s3_rule_prefix            = "${local.s3_parts[0]}-storage"
+  s3_rule_suffix            = local.s3_parts[1]
   security_group_id         = var.security_group_id
   sns_topic_arn             = var.sns_topic_arn
   subdomain_override        = var.subdomain_override

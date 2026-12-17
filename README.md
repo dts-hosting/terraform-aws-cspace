@@ -32,6 +32,9 @@ module "backend" {
   profiles                = ["anthro", "bonsai", "core", "fcart",
                             "herbarium", "lhmc", "materials", "publicart"]
   routes                  = var.routes
+  s3_bucket               = var.s3_bucket
+  s3_bucket_managed       = var.s3_bucket_managed
+  s3_expiration_days      = var.s3_expiration_days
   security_group_id       = data.aws_security_group.selected.id
   sns_topic_arn           = var.sns_topic_arn
   subdomain_override      = null
