@@ -64,6 +64,31 @@ resource "aws_s3_bucket_acl" "storage" {
   depends_on = [aws_s3_bucket_ownership_controls.storage]
 }
 
+data "aws_iam_policy_document" "storage" {
+  count = local.s3_count
+
+  statement {
+    sid       = "DenyObjectVersionDeletion"
+    effect    = "Deny"
+    actions   = ["s3:DeleteObjectVersion"]
+    resources = ["${aws_s3_bucket.storage[0].arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "storage" {
+  count = local.s3_count
+
+  bucket = aws_s3_bucket.storage[0].id
+  policy = data.aws_iam_policy_document.storage[0].json
+
+  depends_on = [aws_s3_bucket_public_access_block.storage]
+}
+
 # https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-expire-general-considerations.html
 resource "aws_s3_bucket_lifecycle_configuration" "storage" {
   count = local.s3_count
@@ -79,7 +104,7 @@ resource "aws_s3_bucket_lifecycle_configuration" "storage" {
     }
 
     noncurrent_version_expiration {
-      noncurrent_days = 14
+      noncurrent_days = 30
     }
   }
 
@@ -131,6 +156,31 @@ resource "aws_s3_bucket_public_access_block" "backup" {
   block_public_policy     = true
   ignore_public_acls      = true
   restrict_public_buckets = true
+}
+
+data "aws_iam_policy_document" "backup" {
+  count = local.s3_replication_count
+
+  statement {
+    sid       = "DenyObjectVersionDeletion"
+    effect    = "Deny"
+    actions   = ["s3:DeleteObjectVersion"]
+    resources = ["${aws_s3_bucket.backup[0].arn}/*"]
+
+    principals {
+      type        = "*"
+      identifiers = ["*"]
+    }
+  }
+}
+
+resource "aws_s3_bucket_policy" "backup" {
+  count = local.s3_replication_count
+
+  bucket = aws_s3_bucket.backup[0].id
+  policy = data.aws_iam_policy_document.backup[0].json
+
+  depends_on = [aws_s3_bucket_public_access_block.backup]
 }
 
 resource "aws_s3_bucket_versioning" "backup" {
